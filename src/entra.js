@@ -1,5 +1,6 @@
 import { AuthError } from './errors.js';
 import { hostOf, readJson, send } from './http.js';
+import { redact } from './redact.js';
 
 /**
  * Exchange a federated assertion for an access token (client credentials).
@@ -37,8 +38,9 @@ export async function exchangeFederatedToken({
   const json = await readJson(response, 'The Entra token request', url);
   if (typeof json.error === 'string') {
     const firstLine = String(json.error_description ?? '').split(/\r?\n/)[0].trim();
+    // The response is untrusted text and could echo the assertion, which is a credential too.
     throw new AuthError(
-      `Entra rejected the sign-in: ${json.error}${firstLine ? `: ${firstLine}` : ''}`,
+      redact(`Entra rejected the sign-in: ${json.error}${firstLine ? `: ${firstLine}` : ''}`, [assertion]),
     );
   }
   if (!response.ok || typeof json.access_token !== 'string' || json.access_token === '') {

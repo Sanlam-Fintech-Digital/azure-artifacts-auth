@@ -30,8 +30,8 @@ test('a full argv gives the expected options', () => {
 });
 
 test('nuget feed splits on the first =', () => {
-  const o = parseLoginArgs([...base, '--nuget-feed', 'contoso=https://example.com/index.json?x=1'], {}, '/h');
-  assert.deepEqual(o.nugetFeeds, [{ name: 'contoso', url: 'https://example.com/index.json?x=1' }]);
+  const o = parseLoginArgs([...base, '--nuget-feed', 'contoso=https://example.com/a=b/index.json'], {}, '/h');
+  assert.deepEqual(o.nugetFeeds, [{ name: 'contoso', url: 'https://example.com/a=b/index.json' }]);
   assert.equal(o.npmAuth, 'basic');
   assert.equal(o.nugetConfig, undefined);
 });

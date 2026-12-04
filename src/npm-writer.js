@@ -13,7 +13,8 @@ async function runNpm(runTool, cwd, subcommand, npmrc, items, secrets) {
     ...prefixArgs, 'config', subcommand, '--location=user', '--userconfig', npmrc, ...items,
   ], { cwd });
   if (result.code !== 0) {
-    const detail = redact(result.stderr.trim(), secrets);
+    // npm can echo its arguments on either stream, so both are redacted.
+    const detail = redact([result.stderr.trim(), result.stdout.trim()].filter(Boolean).join('\n'), secrets);
     throw new Error(`npm config ${subcommand} failed: ${detail}`);
   }
 }
@@ -40,11 +41,12 @@ export async function configureNpm({ npmrc, feeds, token, auth = 'basic', runToo
   if (await topLevelAlwaysAuth(npmrc)) {
     warnings.push(`${npmrc} has a top-level always-auth setting, which npm no longer supports. Remove it.`);
   }
+  // Every feed is checked before anything is written, so a bad one leaves the file untouched.
+  const urls = feeds.map(normaliseNpmFeedUrl);
   const secrets = [token];
   const password = Buffer.from(token, 'utf8').toString('base64');
   await withEmptyDirectory(async (cwd) => {
-    for (const feed of feeds) {
-      const url = normaliseNpmFeedUrl(feed);
+    for (const url of urls) {
       const nerf = nerfDart(url);
       const pairs = auth === 'bearer'
         ? [`${nerf}:_authToken=${token}`]

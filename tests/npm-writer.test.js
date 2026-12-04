@@ -109,6 +109,33 @@ test('a failing npm rejects with a redacted message', async () => {
   );
 });
 
+test('a failing npm includes its stdout, redacted', async () => {
+  const fake = async () => ({
+    code: 1,
+    stdout: `echoed ${NERF}:_password=${Buffer.from(TOKEN).toString('base64')} and ${TOKEN}`,
+    stderr: 'npm error config set failed',
+  });
+  await assert.rejects(
+    configureNpm({ npmrc, feeds: [FEED], token: TOKEN, runTool: fake }),
+    (err) => {
+      assert.match(err.message, /echoed/);
+      assert.match(err.message, /config set failed/);
+      assert.ok(!err.message.includes(TOKEN), err.message);
+      assert.ok(!err.message.includes(Buffer.from(TOKEN).toString('base64')), err.message);
+      return true;
+    },
+  );
+});
+
+test('an invalid feed anywhere in the list is rejected before anything is written', async () => {
+  const { calls, runTool: fakeRun } = fake();
+  await assert.rejects(
+    configureNpm({ npmrc, feeds: [FEED, 'http://example.com/registry/'], token: TOKEN, runTool: fakeRun }),
+    /must be an https URL/,
+  );
+  assert.equal(calls.length, 0);
+});
+
 test('setNpmScopeRegistry writes the scoped registry with a trailing slash', async () => {
   await setNpmScopeRegistry({
     npmrc,

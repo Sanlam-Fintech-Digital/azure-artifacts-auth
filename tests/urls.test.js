@@ -19,7 +19,7 @@ test('normaliseNpmFeedUrl rejects non-https and invalid URLs', () => {
 });
 
 test('validateNugetFeedUrl returns https URLs unchanged and rejects others', () => {
-  const u = 'https://example.com/index.json?x=1';
+  const u = 'https://example.com/index.json';
   assert.equal(validateNugetFeedUrl(u), u);
   assert.throws(() => validateNugetFeedUrl('http://example.com/index.json'), UsageError);
   assert.throws(() => validateNugetFeedUrl('nope'), UsageError);
@@ -59,5 +59,32 @@ test('npm feed URLs with a query or a fragment are rejected without echoing them
       assert.ok(!err.message.includes('hunter2'), err.message);
       return true;
     });
+  }
+});
+
+test('NuGet feed URLs with a query or a fragment are rejected without echoing them', () => {
+  const index = 'https://pkgs.dev.azure.com/contoso/_packaging/feed/nuget/v3/index.json';
+  for (const url of [`${index}?sig=hunter2`, `${index}#hunter2`, `${index}?`]) {
+    assert.throws(() => validateNugetFeedUrl(url), (err) => {
+      assert.ok(err instanceof UsageError, url);
+      assert.match(err.message, /must not have a query or a fragment/);
+      assert.ok(!err.message.includes('hunter2'), err.message);
+      return true;
+    });
+  }
+});
+
+test('unparseable and non-https feed URLs are rejected without echoing them', () => {
+  const cases = ['https://alice:hunter2@', 'not a url hunter2', 'http://example.com/hunter2/', 'ftp://example.com/hunter2'];
+  for (const check of [normaliseNpmFeedUrl, validateNugetFeedUrl]) {
+    for (const url of cases) {
+      assert.throws(() => check(url), (err) => {
+        assert.ok(err instanceof UsageError, url);
+        assert.match(err.message, /must be an https URL/);
+        assert.ok(!err.message.includes('hunter2'), err.message);
+        assert.ok(!err.message.includes('alice'), err.message);
+        return true;
+      });
+    }
   }
 });

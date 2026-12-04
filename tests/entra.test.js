@@ -70,3 +70,17 @@ test('a 200 without an access token fails', async () => {
   const fetch = async () => new Response('{}', { status: 200 });
   await assert.rejects(exchangeFederatedToken({ ...options, fetch }), /without an access token/);
 });
+
+test('an Entra error that echoes the assertion has it redacted', async () => {
+  const fetch = async () =>
+    new Response(
+      JSON.stringify({ error: 'invalid_assertion assertion.jwt.x', error_description: 'bad: assertion.jwt.x' }),
+      { status: 400 },
+    );
+  await assert.rejects(exchangeFederatedToken({ ...options, fetch }), (e) => {
+    assert.ok(e instanceof AuthError);
+    assert.ok(!e.message.includes('assertion.jwt.x'), e.message);
+    assert.match(e.message, /\*\*\*/);
+    return true;
+  });
+});
