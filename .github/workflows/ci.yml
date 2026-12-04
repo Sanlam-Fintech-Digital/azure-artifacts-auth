@@ -86,8 +86,14 @@ jobs:
         if: vars.FEED_CHECK_NUGET_PACKAGE != ''
         env:
           FEED_CHECK_NUGET_PACKAGE: ${{ vars.FEED_CHECK_NUGET_PACKAGE }}
+          FEED_CHECK_NUGET_FEEDS: ${{ vars.FEED_CHECK_NUGET_FEEDS }}
         run: |
           set -euo pipefail
+          # Without feeds the restore would come from nuget.org and prove nothing.
+          if [ -z "${FEED_CHECK_NUGET_FEEDS//[[:space:]]/}" ]; then
+            echo "::error::Set the repository variable FEED_CHECK_NUGET_FEEDS to the <name>=<url> lines of the NuGet feeds that hold FEED_CHECK_NUGET_PACKAGE."
+            exit 1
+          fi
           # The NuGet.config in $RUNNER_TEMP/check applies to the project below it.
           dotnet new classlib -o "$RUNNER_TEMP/check/proj"
           dotnet add "$RUNNER_TEMP/check/proj" package "$FEED_CHECK_NUGET_PACKAGE"
