@@ -139,3 +139,22 @@ test('an existing 0644 config file ends owner-only', posix, async () => {
   await configureNuget({ configFile, feeds: [{ name: 'contoso', url: URL1 }], token: TOKEN });
   assert.equal((await fs.stat(configFile)).mode & 0o777, 0o600);
 });
+
+test('the config is owner-only even when a later feed fails',
+  { skip: process.platform === 'win32' }, async () => {
+    await fs.mkdir(path.dirname(configFile), { recursive: true });
+    await fs.writeFile(configFile, '<configuration>\n</configuration>\n');
+    await fs.chmod(configFile, 0o644);
+    const { runTool } = fake([
+      { code: 0, stdout: '', stderr: '' },
+      { code: 1, stdout: 'no', stderr: '' },
+      { code: 1, stdout: 'no', stderr: '' },
+    ]);
+    await assert.rejects(configureNuget({
+      configFile,
+      feeds: [{ name: 'one', url: URL1 }, { name: 'two', url: URL2 }],
+      token: TOKEN,
+      runTool,
+    }));
+    assert.equal((await fs.stat(configFile)).mode & 0o777, 0o600);
+  });

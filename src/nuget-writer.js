@@ -41,17 +41,23 @@ export async function configureNuget({ configFile, feeds, token, runTool = defau
     '--username', USERNAME, '--password', token, '--store-password-in-clear-text',
     ...(configFile ? ['--configfile', configFile] : []),
   ];
-  for (const { name, url } of feeds) {
-    const add = await runTool('dotnet', ['nuget', 'add', 'source', url, '--name', name, ...tail]);
-    if (add.code === 0) continue;
-    const update = await runTool('dotnet', ['nuget', 'update', 'source', name, '--source', url, ...tail]);
-    if (update.code === 0) continue;
-    throw new Error(
-      `dotnet nuget could not set up the feed "${name}".\n`
-      + `dotnet nuget add source failed: ${output(add, secrets)}\n`
-      + `dotnet nuget update source failed: ${output(update, secrets)}`,
-    );
+  // The file holds the token in clear text. Tighten it before dotnet writes, and again after,
+  // even when a feed fails, because dotnet may rewrite it with default modes.
+  const restrict = configFile && process.platform !== 'win32';
+  if (restrict) await fs.chmod(configFile, 0o600);
+  try {
+    for (const { name, url } of feeds) {
+      const add = await runTool('dotnet', ['nuget', 'add', 'source', url, '--name', name, ...tail]);
+      if (add.code === 0) continue;
+      const update = await runTool('dotnet', ['nuget', 'update', 'source', name, '--source', url, ...tail]);
+      if (update.code === 0) continue;
+      throw new Error(
+        `dotnet nuget could not set up the feed "${name}".\n`
+        + `dotnet nuget add source failed: ${output(add, secrets)}\n`
+        + `dotnet nuget update source failed: ${output(update, secrets)}`,
+      );
+    }
+  } finally {
+    if (restrict) await fs.chmod(configFile, 0o600).catch(() => {});
   }
-  // The file holds the token in clear text, and dotnet may have rewritten it with default modes.
-  if (configFile && process.platform !== 'win32') await fs.chmod(configFile, 0o600);
 }
