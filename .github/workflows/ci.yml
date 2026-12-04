@@ -26,30 +26,48 @@ jobs:
         run: npm pack --dry-run
 
   # Signs in with a read identity, using the CLI from this checkout, then reads a package from a
-  # real npm feed and, when one is named, restores a package from a real NuGet feed. Skipped when
-  # the repository has no variables for it, and on pull requests from forks, which get no OIDC
-  # token.
+  # real npm feed and, when one is named, restores a package from a real NuGet feed. The feed
+  # details are secrets, so GitHub masks them in the log; a secret cannot be tested in a job's
+  # `if:`, so the first step decides whether the rest runs. Skipped when the secrets are not set,
+  # and on pull requests from forks, which get neither secrets nor an OIDC token.
   feed-check:
-    if: >-
-      vars.AZURE_ARTIFACTS_READ_CLIENT_ID != '' && vars.AZURE_ARTIFACTS_NPM_FEED_URL != '' &&
-      (github.event.pull_request.head.repo.full_name == github.repository || github.event_name != 'pull_request')
+    if: github.event.pull_request.head.repo.full_name == github.repository || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    env:
+      AZURE_ARTIFACTS_READ_CLIENT_ID: ${{ secrets.AZURE_ARTIFACTS_READ_CLIENT_ID }}
+      AZURE_ARTIFACTS_READ_TENANT_ID: ${{ secrets.AZURE_ARTIFACTS_READ_TENANT_ID }}
+      AZURE_ARTIFACTS_NPM_FEED_URL: ${{ secrets.AZURE_ARTIFACTS_NPM_FEED_URL }}
+      FEED_CHECK_NPM_PACKAGE: ${{ secrets.FEED_CHECK_NPM_PACKAGE }}
+      FEED_CHECK_NUGET_FEEDS: ${{ secrets.FEED_CHECK_NUGET_FEEDS }}
+      FEED_CHECK_NUGET_PACKAGE: ${{ secrets.FEED_CHECK_NUGET_PACKAGE }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - name: Decide whether to run, and mask the feed details
+        id: gate
+        run: |
+          set -euo pipefail
+          if [ -z "$AZURE_ARTIFACTS_READ_CLIENT_ID" ] || [ -z "$AZURE_ARTIFACTS_NPM_FEED_URL" ]; then
+            echo "::notice::Feed check skipped: the feed-check secrets are not set."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          bash .github/scripts/mask-feed-details.sh "$AZURE_ARTIFACTS_NPM_FEED_URL" \
+            "$FEED_CHECK_NPM_PACKAGE" "$FEED_CHECK_NUGET_FEEDS" "$FEED_CHECK_NUGET_PACKAGE"
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          if [ -n "$FEED_CHECK_NUGET_PACKAGE" ]; then
+            echo "nuget=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       - name: Sign in with the read identity
-        env:
-          AZURE_ARTIFACTS_READ_CLIENT_ID: ${{ vars.AZURE_ARTIFACTS_READ_CLIENT_ID }}
-          AZURE_ARTIFACTS_READ_TENANT_ID: ${{ vars.AZURE_ARTIFACTS_READ_TENANT_ID }}
-          AZURE_ARTIFACTS_NPM_FEED_URL: ${{ vars.AZURE_ARTIFACTS_NPM_FEED_URL }}
-          FEED_CHECK_NUGET_FEEDS: ${{ vars.FEED_CHECK_NUGET_FEEDS }}
+        if: steps.gate.outputs.run == 'true'
         run: |
           set -euo pipefail
           nuget_args=()
@@ -69,13 +87,11 @@ jobs:
             --npmrc "$RUNNER_TEMP/check.npmrc" \
             --nuget-config "$RUNNER_TEMP/check/NuGet.config"
       - name: Read a package from the npm feed
-        env:
-          AZURE_ARTIFACTS_NPM_FEED_URL: ${{ vars.AZURE_ARTIFACTS_NPM_FEED_URL }}
-          FEED_CHECK_NPM_PACKAGE: ${{ vars.FEED_CHECK_NPM_PACKAGE }}
+        if: steps.gate.outputs.run == 'true'
         run: |
           set -euo pipefail
           if [ -z "$FEED_CHECK_NPM_PACKAGE" ]; then
-            echo "::error::Set the repository variable FEED_CHECK_NPM_PACKAGE to a package on the npm feed."
+            echo "::error::Set the secret FEED_CHECK_NPM_PACKAGE to a package on the npm feed."
             exit 1
           fi
           cd "$RUNNER_TEMP"
@@ -83,15 +99,12 @@ jobs:
             --registry "$AZURE_ARTIFACTS_NPM_FEED_URL" \
             --userconfig "$RUNNER_TEMP/check.npmrc"
       - name: Restore a package from the NuGet feeds
-        if: vars.FEED_CHECK_NUGET_PACKAGE != ''
-        env:
-          FEED_CHECK_NUGET_PACKAGE: ${{ vars.FEED_CHECK_NUGET_PACKAGE }}
-          FEED_CHECK_NUGET_FEEDS: ${{ vars.FEED_CHECK_NUGET_FEEDS }}
+        if: steps.gate.outputs.nuget == 'true'
         run: |
           set -euo pipefail
           # Without feeds the restore would come from nuget.org and prove nothing.
           if [ -z "${FEED_CHECK_NUGET_FEEDS//[[:space:]]/}" ]; then
-            echo "::error::Set the repository variable FEED_CHECK_NUGET_FEEDS to the <name>=<url> lines of the NuGet feeds that hold FEED_CHECK_NUGET_PACKAGE."
+            echo "::error::Set the secret FEED_CHECK_NUGET_FEEDS to the <name>=<url> lines of the NuGet feeds that hold FEED_CHECK_NUGET_PACKAGE."
             exit 1
           fi
           # The NuGet.config in $RUNNER_TEMP/check applies to the project below it.

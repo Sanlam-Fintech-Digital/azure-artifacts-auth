@@ -76,20 +76,22 @@ jobs:
           filename="$(npm pack --pack-destination "$RUNNER_TEMP" --json --ignore-scripts \
             | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8"))[0].filename')"
           echo "tarball=$RUNNER_TEMP/$filename" >> "$GITHUB_OUTPUT"
-      # Before the tag, so a failed sign-in or a missing variable pushes nothing.
+      # Before the tag, so a failed sign-in or a missing secret pushes nothing. The feed details are
+      # secrets, so GitHub masks them; the script also masks the parts that tools print on their own.
       - name: Sign in to Azure Artifacts with this build
         env:
-          AZURE_ARTIFACTS_PUBLISH_CLIENT_ID: ${{ vars.AZURE_ARTIFACTS_PUBLISH_CLIENT_ID }}
-          AZURE_ARTIFACTS_READ_TENANT_ID: ${{ vars.AZURE_ARTIFACTS_READ_TENANT_ID }}
-          AZURE_ARTIFACTS_NPM_FEED_URL: ${{ vars.AZURE_ARTIFACTS_NPM_FEED_URL }}
+          AZURE_ARTIFACTS_PUBLISH_CLIENT_ID: ${{ secrets.AZURE_ARTIFACTS_PUBLISH_CLIENT_ID }}
+          AZURE_ARTIFACTS_READ_TENANT_ID: ${{ secrets.AZURE_ARTIFACTS_READ_TENANT_ID }}
+          AZURE_ARTIFACTS_NPM_FEED_URL: ${{ secrets.AZURE_ARTIFACTS_NPM_FEED_URL }}
         run: |
           set -euo pipefail
           for name in AZURE_ARTIFACTS_PUBLISH_CLIENT_ID AZURE_ARTIFACTS_READ_TENANT_ID AZURE_ARTIFACTS_NPM_FEED_URL; do
             if [ -z "${!name}" ]; then
-              echo "::error::Set the repository variable $name."
+              echo "::error::Set the secret $name."
               exit 1
             fi
           done
+          bash .github/scripts/mask-feed-details.sh "$AZURE_ARTIFACTS_NPM_FEED_URL"
           node bin/azure-artifacts-auth.js login \
             --client-id "$AZURE_ARTIFACTS_PUBLISH_CLIENT_ID" \
             --tenant-id "$AZURE_ARTIFACTS_READ_TENANT_ID" \
@@ -118,7 +120,7 @@ jobs:
       - name: Publish to Azure Artifacts
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
-          AZURE_ARTIFACTS_NPM_FEED_URL: ${{ vars.AZURE_ARTIFACTS_NPM_FEED_URL }}
+          AZURE_ARTIFACTS_NPM_FEED_URL: ${{ secrets.AZURE_ARTIFACTS_NPM_FEED_URL }}
           DIST_TAG: ${{ needs.plan.outputs.distTag }}
         run: |
           NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/azure.npmrc" \

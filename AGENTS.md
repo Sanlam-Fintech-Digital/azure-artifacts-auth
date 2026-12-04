@@ -20,8 +20,12 @@ These hold for every change, however small. A change that breaks one is rejected
   no references to other internal repositories. Code has no default feeds; every feed comes from
   the caller. Examples, tests and docs use placeholders such as `contoso`, `<org>`, `<feed>` and
   `00000000-0000-0000-0000-000000000000`. Values a workflow in this repo needs come from repository
-  or organisation variables (`vars.*`), never from the workflow file. The package name's scope is
-  the one exception, because it is the publisher's name.
+  or environment secrets (`secrets.*`), never from the workflow file and never from variables:
+  Actions logs are public with the repository, GitHub prints variables in them, and it masks only
+  secrets. Pass every feed detail to `.github/scripts/mask-feed-details.sh` before a tool can print
+  part of it. Only a value that says nothing about an organisation, such as an on/off switch, may
+  be a variable. The package name's scope is the one exception, because it is the publisher's
+  name.
 - **Never print a token.** Mask it on GitHub (`::add-mask::`) before anything else, and redact it
   from every error message, including the output of tools the CLI runs.
 - **No shell.** Child processes are started with an argument array and no shell.

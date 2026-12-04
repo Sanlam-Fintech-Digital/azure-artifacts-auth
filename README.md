@@ -28,8 +28,9 @@ jobs:
           node-version: 24
       - name: Sign in to Azure Artifacts
         env:
-          CLIENT_ID: ${{ vars.AZURE_ARTIFACTS_CLIENT_ID }}
-          TENANT_ID: ${{ vars.AZURE_ARTIFACTS_TENANT_ID }}
+          # Secrets, so GitHub masks them in the log (see "Setting up the Entra app").
+          CLIENT_ID: ${{ secrets.AZURE_ARTIFACTS_CLIENT_ID }}
+          TENANT_ID: ${{ secrets.AZURE_ARTIFACTS_TENANT_ID }}
         run: |
           npx -y @sanlam-fintech-digital/azure-artifacts-auth@<exact-version> login \
             --client-id "$CLIENT_ID" --tenant-id "$TENANT_ID" \
@@ -87,8 +88,9 @@ Requirements: Node 22 or later, and `dotnet` only when a NuGet feed is given.
 Do this once for each identity, for example one that reads the feeds and one that publishes.
 
 1. Create an app registration in Microsoft Entra ID. Its application (client) id and the
-   directory (tenant) id are the `--client-id` and `--tenant-id` values. Keep them in repository
-   or organisation variables, not in the workflow file.
+   directory (tenant) id are the `--client-id` and `--tenant-id` values. Keep them out of the workflow
+   file. In a public repository, keep them and the feed URLs in secrets rather than variables:
+   GitHub prints variables in the job log, which is public, and masks only secrets.
 2. Under **Certificates & secrets > Federated credentials**, add a credential for GitHub Actions:
    - Issuer: `https://token.actions.githubusercontent.com`
    - Audience: `api://AzureADTokenExchange`
