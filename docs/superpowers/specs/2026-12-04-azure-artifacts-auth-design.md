@@ -156,8 +156,11 @@ For each feed:
   identity, then reads a named package from a real npm feed and restores a named package from a
   real NuGet feed. It is skipped, not failed, when the variables are not set.
 - **Release** from `main`, in a GitHub environment `publish`, signs in to Azure Artifacts with the
-  build being released (no `azure/login`, no `az`) using a publish identity, then publishes one
-  tarball to the Azure Artifacts feed and to GitHub Packages. Each publish first checks whether the
+  build being released (no `azure/login`, no `az`) using a publish identity, then tags the commit
+  with plain `git tag` and pushes the tag, then publishes one tarball to the Azure Artifacts feed
+  and to GitHub Packages. The sign-in comes before the tag, so a failed sign-in or a missing
+  variable pushes nothing, and the privileged job runs no `npx`: `branch-semver` only plans the
+  version, in a job with read-only permissions. Each publish first checks whether the
   version is already there and, if so, only moves the dist-tag, so a re-run converges. The
   temporary npm configs are deleted whether the job passed or failed. Every release therefore
   proves the OIDC exchange and the npm writer against a real feed, with the code being released.
