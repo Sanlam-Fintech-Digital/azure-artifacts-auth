@@ -1,4 +1,12 @@
 import { readFileSync } from 'node:fs';
+import os from 'node:os';
+import { parseLoginArgs } from './args.js';
+import { UsageError } from './errors.js';
+import { getAzureDevOpsToken } from './token.js';
+import { configureNpm } from './npm-writer.js';
+import { configureNuget } from './nuget-writer.js';
+import { runTool as defaultRunTool } from './run.js';
+import { redact } from './redact.js';
 
 const USAGE = `Usage: azure-artifacts-auth <command> [options]
 
@@ -21,19 +29,72 @@ Global options:
 At least one feed is required.
 `;
 
+async function login(argv, io) {
+  const env = io.env ?? process.env;
+  const stdout = io.stdout ?? process.stdout;
+  const stderr = io.stderr ?? process.stderr;
+  const fetch = io.fetch ?? globalThis.fetch;
+  const runTool = io.runTool ?? defaultRunTool;
+  let token;
+  try {
+    const options = parseLoginArgs(argv, env, io.homedir ?? os.homedir());
+    for (const notice of options.notices) stderr.write(`${notice}\n`);
+    token = await getAzureDevOpsToken({
+      clientId: options.clientId,
+      tenantId: options.tenantId,
+      env,
+      fetch,
+    });
+    if (env.GITHUB_ACTIONS === 'true') stdout.write(`::add-mask::${token}\n`);
+    if (options.npmFeeds.length > 0) {
+      const { warnings } = await configureNpm({
+        npmrc: options.npmrc,
+        feeds: options.npmFeeds,
+        token,
+        auth: options.npmAuth,
+        runTool,
+      });
+      for (const warning of warnings) stderr.write(`${warning}\n`);
+      for (const url of options.npmFeeds) stdout.write(`Configured npm feed ${url}\n`);
+    }
+    if (options.nugetFeeds.length > 0) {
+      await configureNuget({
+        configFile: options.nugetConfig,
+        feeds: options.nugetFeeds,
+        token,
+        runTool,
+      });
+      for (const feed of options.nugetFeeds) {
+        stdout.write(`Configured NuGet feed ${feed.name} (${feed.url})\n`);
+      }
+    }
+    return 0;
+  } catch (error) {
+    if (error instanceof UsageError) {
+      stderr.write(`${error.message} Run azure-artifacts-auth --help.\n`);
+      return 2;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    stderr.write(`azure-artifacts-auth: ${redact(message, token ? [token] : [])}\n`);
+    return 1;
+  }
+}
+
 /**
  * @param {string[]} argv
  * @param {{ env?: object, stdout?: { write(s: string): unknown }, stderr?: { write(s: string): unknown },
- *   fetch?: typeof fetch, runTool?: Function, homedir?: () => string }} [io]
+ *   fetch?: typeof fetch, runTool?: Function, homedir?: string }} [io]
  * @returns {Promise<number>} The exit code.
  */
 export async function main(argv, io = {}) {
   const stdout = io.stdout ?? process.stdout;
   const stderr = io.stderr ?? process.stderr;
-  // env, fetch, runTool and homedir are read from `io` once `login` exists (Task 7).
 
-  const [first] = argv;
-  if (first === undefined || first === '--help' || first === '-h') {
+  const [first, ...rest] = argv;
+  if (first === 'login' && !rest.includes('--help') && !rest.includes('-h')) {
+    return login(rest, io);
+  }
+  if (first === undefined || first === '--help' || first === '-h' || first === 'login') {
     stdout.write(USAGE);
     return 0;
   }
