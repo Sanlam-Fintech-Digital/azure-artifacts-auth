@@ -95,3 +95,31 @@ test('with only a NuGet feed, npm is not invoked', async () => {
   assert.ok(commands.every(([c]) => c !== 'npm'));
   assert.ok(s.out.join('').includes(`Configured NuGet feed feed (${NUGET})`));
 });
+
+test('outside GitHub Actions the token is never printed', async () => {
+  const s = setup();
+  s.io.env = {};
+  s.io.getToken = async () => TOKEN;
+  s.io.runTool = async () => ({ code: 0, stdout: '', stderr: '' });
+  assert.equal(await main(['login', ...ids, '--nuget-feed', `feed=${NUGET}`], s.io), 0);
+  assert.equal(s.out.join(''), `Configured NuGet feed feed (${NUGET})\n`);
+  assert.ok(!s.err.join('').includes(TOKEN));
+});
+
+test('the command redacts the token from an error a writer throws', async () => {
+  const s = setup();
+  s.io.runTool = async () => { throw new Error(`spawn failed with ${TOKEN}`); };
+  assert.equal(await main(['login', ...ids, '--nuget-feed', `feed=${NUGET}`], s.io), 1);
+  const text = s.err.join('');
+  assert.match(text, /^azure-artifacts-auth: spawn failed with \*\*\*/);
+  assert.ok(!text.includes(TOKEN));
+});
+
+test('notices reach stderr', async () => {
+  const s = setup();
+  s.io.env = { ...env, AZURE_CLIENT_ID: 'client-1' };
+  s.io.runTool = async () => ({ code: 0, stdout: '', stderr: '' });
+  const argv = ['login', '--tenant-id', '00000000-0000-0000-0000-000000000000', '--nuget-feed', `feed=${NUGET}`];
+  assert.equal(await main(argv, s.io), 0);
+  assert.match(s.err.join(''), /Using AZURE_CLIENT_ID from the environment\./);
+});

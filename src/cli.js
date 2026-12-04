@@ -35,11 +35,12 @@ async function login(argv, io) {
   const stderr = io.stderr ?? process.stderr;
   const fetch = io.fetch ?? globalThis.fetch;
   const runTool = io.runTool ?? defaultRunTool;
+  const getToken = io.getToken ?? getAzureDevOpsToken;
   let token;
   try {
     const options = parseLoginArgs(argv, env, io.homedir ?? os.homedir());
     for (const notice of options.notices) stderr.write(`${notice}\n`);
-    token = await getAzureDevOpsToken({
+    token = await getToken({
       clientId: options.clientId,
       tenantId: options.tenantId,
       env,
@@ -83,7 +84,7 @@ async function login(argv, io) {
 /**
  * @param {string[]} argv
  * @param {{ env?: object, stdout?: { write(s: string): unknown }, stderr?: { write(s: string): unknown },
- *   fetch?: typeof fetch, runTool?: Function, homedir?: string }} [io]
+ *   fetch?: typeof fetch, runTool?: Function, getToken?: typeof getAzureDevOpsToken, homedir?: string }} [io]
  * @returns {Promise<number>} The exit code.
  */
 export async function main(argv, io = {}) {
