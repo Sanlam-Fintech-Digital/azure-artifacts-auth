@@ -91,9 +91,17 @@ Do this once for each identity, for example one that reads the feeds and one tha
 2. Under **Certificates & secrets > Federated credentials**, add a credential for GitHub Actions:
    - Issuer: `https://token.actions.githubusercontent.com`
    - Audience: `api://AzureADTokenExchange`
-   - Subject: `repo:<owner>/<repo>:ref:refs/heads/<branch>` for a job on a branch, or
-     `repo:<owner>/<repo>:environment:<name>` for a job that runs in a GitHub environment.
-   No client secret is needed.
+   - Subject: `repo:<owner>/<repo>:ref:refs/heads/<branch>` for a job on a branch,
+     `repo:<owner>/<repo>:environment:<name>` for a job that runs in a GitHub environment, or
+     `repo:<owner>/<repo>:pull_request` for a job on a pull request.
+
+   No client secret is needed. An organisation can customise the subject format, for example to
+   use owner and repository ids instead of names; when the sign-in fails, the command prints the
+   `sub` the job sent, and that is the value to use.
+
+   An environment subject does not restrict the branch: any branch allowed to deploy to the
+   environment gets the identity. For an identity that publishes, restrict the environment's
+   deployment branches (for example to `main` and `release/*`) and protect those branches.
 3. Add the app to the Azure DevOps organisation (**Organization settings > Users**), then give it
    a role on each feed in **Feed settings > Permissions**: Feed Reader to read, Feed and Upstream
    Reader (Collaborator) to also save packages from upstream sources, Feed Publisher

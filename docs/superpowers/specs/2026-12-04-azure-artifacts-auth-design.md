@@ -181,7 +181,8 @@ Variables the workflows read (all `vars.*`, none in the files):
 
 | Variable | Used by |
 |---|---|
-| `AZURE_ARTIFACTS_READ_CLIENT_ID`, `AZURE_ARTIFACTS_READ_TENANT_ID` | feed check |
+| `AZURE_ARTIFACTS_READ_CLIENT_ID` | feed check |
+| `AZURE_ARTIFACTS_READ_TENANT_ID` | feed check and release: the tenant of both the read and the publish identity |
 | `AZURE_ARTIFACTS_PUBLISH_CLIENT_ID` | release |
 | `AZURE_ARTIFACTS_NPM_FEED_URL` | feed check (npm) and release |
 | `FEED_CHECK_NPM_PACKAGE` | feed check: a package that exists on the npm feed |
@@ -189,9 +190,16 @@ Variables the workflows read (all `vars.*`, none in the files):
 | `FEED_CHECK_NUGET_PACKAGE` | feed check: a package that exists on those NuGet feeds |
 | `NPMJS_PUBLISH_ENABLED` | npmjs job |
 
-Set up by hand, once, outside the repository: a federated credential on the publish identity for
-`repo:<owner>/azure-artifacts-auth:environment:publish`; reviewers on the `npmjs` environment; the
-npmjs trusted publisher and "disallow tokens" setting when the package is first published there.
+Set up by hand, once, outside the repository:
+
+- a federated credential on the publish identity for
+  `repo:<owner>/azure-artifacts-auth:environment:publish`;
+- deployment branches on the `publish` environment restricted to `main` and `release/*`, with
+  `release/*` protected, because the subject `…:environment:publish` does not restrict the
+  branch: any branch that may deploy to the environment gets the publish identity;
+- reviewers on the `npmjs` environment;
+- the npmjs trusted publisher and "disallow tokens" setting when the package is first published
+  there.
 
 ## Not built
 
