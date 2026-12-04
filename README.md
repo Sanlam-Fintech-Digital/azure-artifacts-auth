@@ -5,9 +5,10 @@ Sign a GitHub Actions job in to Azure Artifacts over OIDC and configure npm and 
 
 The command asks GitHub for the job's OIDC token, exchanges it with Microsoft Entra for an Azure
 DevOps access token, and writes that token into npm config, NuGet config or both, for the Azure
-Artifacts feeds you name. It needs no Azure CLI, no `azure/login` and no `jq`, and no credential is
-stored anywhere: the token comes from a federated credential on an Entra app you control, and it
-lasts about an hour.
+Artifacts feeds you name. It needs no Azure CLI, no `azure/login` and no `jq`, and there is no standing
+credential to store or rotate: the token comes from a federated credential on an Entra app you
+control, and it lasts about an hour. That short-lived token is written into the npm and NuGet config
+files, so treat those files as secrets until the job ends (see [Security](#security)).
 
 Run it before the job installs anything else from those feeds.
 
@@ -66,8 +67,8 @@ Requirements: Node 22 or later, and `dotnet` only when a NuGet feed is given.
 | `--version` | Show the version. |
 
 - At least one feed is required. There are no default feeds.
-- Feed URLs must be `https` and must not contain a user name or password; an npm feed URL must
-  not have a query or a fragment. An npm feed URL without a trailing slash is given one, because
+- Feed URLs must be `https` and must not contain a user name or password, a query or a fragment.
+  The error for a bad URL does not repeat it. An npm feed URL without a trailing slash is given one, because
   npm finds no credentials for the registry otherwise.
 - A re-run replaces the entries it wrote before instead of adding duplicates. `always-auth` is
   never written; a top-level `always-auth` line is left alone, with a warning.

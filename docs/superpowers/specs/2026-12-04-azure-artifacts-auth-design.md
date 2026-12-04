@@ -10,8 +10,10 @@ A small Node CLI and library, `@sanlam-fintech-digital/azure-artifacts-auth`, co
 `azure-artifacts-auth`. In a GitHub Actions job it exchanges the job's OIDC token for an Azure
 DevOps access token over plain HTTP, then writes that token into npm config, NuGet config or both,
 for the Azure Artifacts feeds the caller names. It needs no Azure CLI, no `azure/login` and no
-`jq`, and it stores no credential anywhere: the token comes from federated trust between the
-caller's GitHub organisation and an Entra app the caller controls.
+`jq`, and it needs no standing credential, in the caller's repository or anywhere else: the
+token comes from federated trust between the caller's GitHub organisation and an Entra app the
+caller controls. The token itself, which lasts about an hour, is written into the npm and NuGet
+config files named below.
 
 It exists so that a workflow in any GitHub organisation or enterprise can sign in to Azure
 Artifacts with one pinned `npx` line, before it installs anything else from those feeds.
@@ -58,8 +60,8 @@ override a scope mapping.
 
 - At least one feed is required. With none, the command fails and says so. There are no default
   feeds.
-- Feed URLs must be `https` and must not contain credentials (a user name or password); the
-  error for one does not repeat the URL. An npm feed URL must not have a query or a fragment.
+- Feed URLs must be `https` and must not contain credentials (a user name or password), a query
+  or a fragment; no error for a bad URL repeats it, since any part of it may carry a secret.
   An npm feed URL without a trailing slash is given one, because npm finds no credentials for the
   registry otherwise.
 - A missing value, an unknown flag or a malformed `--nuget-feed` is a usage error: exit code 2
