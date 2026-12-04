@@ -154,9 +154,12 @@ For each feed:
 
 ## Repository and release
 
-- Versioned with `@sanlam-fintech-digital/branch-semver` (run with `npx` from npmjs, pinned; a CI
-  tool, not a dependency). Conventional commits decide the bump. The first release is `0.1.0`;
-  `1.0.0` is a deliberate decision, taken when the package is approved to be public.
+- Versioned with `@sanlam-fintech-digital/branch-semver` (a CI tool, not a dependency), pinned and
+  run with `npx` from GitHub Packages with the plan job's own token, because it is not on npmjs.
+  The repository needs read access to that package. Before this repository is made public,
+  `branch-semver` must be readable from a public repository too, for example by publishing it to
+  npmjs. Conventional commits decide the bump. The first release is `0.1.0`; `1.0.0` is a
+  deliberate decision, taken when the package is approved to be public.
 - **CI** on every pull request and on `main`: the tests on Linux and Windows, Node 22 and 24, and
   `npm pack --dry-run` to show what would be published.
 - **Feed check** in CI, when the repository has the variables for it: signs in with a read
