@@ -46,7 +46,11 @@ async function login(argv, io) {
       env,
       fetch,
     });
-    if (env.GITHUB_ACTIONS === 'true') stdout.write(`::add-mask::${token}\n`);
+    if (env.GITHUB_ACTIONS === 'true') {
+      stdout.write(`::add-mask::${token}\n`);
+      // npm's _password holds the base64 form, so mask that too.
+      stdout.write(`::add-mask::${Buffer.from(token, 'utf8').toString('base64')}\n`);
+    }
     if (options.npmFeeds.length > 0) {
       const { warnings } = await configureNpm({
         npmrc: options.npmrc,

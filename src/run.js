@@ -40,20 +40,26 @@ export function runTool(command, args, options = {}) {
 }
 
 /**
- * How to start npm without a shell. On Windows npm is a .cmd file, which cannot
- * be spawned without one, so run npm-cli.js with node instead.
+ * How to start npm without a shell. On Windows npm is a .cmd file, which cannot be spawned
+ * without one, so run npm-cli.js with node instead: the npm that started this process when
+ * `npm_execpath` names npm-cli.js (or npx-cli.js, whose sibling it is), otherwise the npm bundled
+ * with node.
  * @param {string} [platform]
  * @param {string} [execPath]
+ * @param {Record<string, string | undefined>} [env]
  * @returns {{ command: string, prefixArgs: string[] }}
  */
-export function npmInvocation(platform = process.platform, execPath = process.execPath) {
-  if (platform === 'win32') {
-    return {
-      command: execPath,
-      prefixArgs: [path.join(path.dirname(execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')],
-    };
+export function npmInvocation(platform = process.platform, execPath = process.execPath, env = process.env) {
+  if (platform !== 'win32') return { command: 'npm', prefixArgs: [] };
+  const win = path.win32;
+  const execpath = env.npm_execpath;
+  let cli = win.join(win.dirname(execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  if (execpath) {
+    const name = win.basename(execpath).toLowerCase();
+    if (name === 'npm-cli.js') cli = execpath;
+    else if (name === 'npx-cli.js') cli = win.join(win.dirname(execpath), 'npm-cli.js');
   }
-  return { command: 'npm', prefixArgs: [] };
+  return { command: execPath, prefixArgs: [cli] };
 }
 
 /**

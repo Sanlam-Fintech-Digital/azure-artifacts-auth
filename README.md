@@ -66,8 +66,9 @@ Requirements: Node 22 or later, and `dotnet` only when a NuGet feed is given.
 | `--version` | Show the version. |
 
 - At least one feed is required. There are no default feeds.
-- Feed URLs must be `https`. An npm feed URL without a trailing slash is given one, because npm
-  finds no credentials for the registry otherwise.
+- Feed URLs must be `https` and must not contain a user name or password; an npm feed URL must
+  not have a query or a fragment. An npm feed URL without a trailing slash is given one, because
+  npm finds no credentials for the registry otherwise.
 - A re-run replaces the entries it wrote before instead of adding duplicates. `always-auth` is
   never written; a top-level `always-auth` line is left alone, with a warning.
 - On success the command prints one line per feed configured, and nothing else.
@@ -104,8 +105,9 @@ token. Compare `sub` with the federated credential's subject.
 
 ## Security
 
-- **Masking.** On GitHub Actions the command writes `::add-mask::<token>` before anything else, so
-  the runner hides the token in every later log line.
+- **Masking.** On GitHub Actions the command writes `::add-mask::<token>` before anything else,
+  then the same for the token's base64 form, which npm's `_password` holds, so the runner hides
+  both in every later log line.
 - **Redaction.** The command never prints the token. Every error message, including the output of
   `npm` and `dotnet` when they fail, has the token replaced with `***`.
 - **Token in process arguments.** The token is passed to `npm config` and `dotnet nuget` as an
@@ -138,6 +140,8 @@ import {
   setNpmScopeRegistry,
   configureNuget,
   normaliseNpmFeedUrl,
+  UsageError,
+  AuthError,
 } from '@sanlam-fintech-digital/azure-artifacts-auth';
 ```
 
@@ -174,6 +178,9 @@ configureNuget(options: {
 }): Promise<void>
 
 normaliseNpmFeedUrl(url: string): string
+
+class UsageError extends Error {} // bad arguments or feed URLs (the CLI's exit code 2)
+class AuthError extends Error {}  // the sign-in failed (the CLI's exit code 1)
 ```
 
 `getAzureDevOpsToken` only supports GitHub Actions for now and fails elsewhere. The writers take a

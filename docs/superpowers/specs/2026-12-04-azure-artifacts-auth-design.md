@@ -58,13 +58,16 @@ override a scope mapping.
 
 - At least one feed is required. With none, the command fails and says so. There are no default
   feeds.
-- Feed URLs must be `https`. An npm feed URL without a trailing slash is given one, because npm
-  finds no credentials for the registry otherwise.
+- Feed URLs must be `https` and must not contain credentials (a user name or password); the
+  error for one does not repeat the URL. An npm feed URL must not have a query or a fragment.
+  An npm feed URL without a trailing slash is given one, because npm finds no credentials for the
+  registry otherwise.
 - A missing value, an unknown flag or a malformed `--nuget-feed` is a usage error: exit code 2
   with a one-line message and a pointer to `--help`. Any other failure is exit code 1.
 - `--help` and `--version` work without any environment.
 - On GitHub Actions (`GITHUB_ACTIONS=true`) the command writes `::add-mask::<token>` to stdout
-  before anything else. It never prints the token, and every error message has the token replaced
+  before anything else, then `::add-mask::<base64 of the token>`, because npm's `_password` holds
+  that form. It never prints the token, and every error message has the token replaced
   with `***`.
 - On success it prints one line per feed configured, and nothing else.
 
@@ -90,8 +93,9 @@ GitHub Actions:
    `iss` claims of the GitHub token, decoded without verifying it. That is what someone setting up
    a federated credential needs to see.
 
-Network failures and non-JSON responses are reported with the URL's host and the HTTP status, and
-never with a request body. The token lasts about an hour; there is no refresh.
+Every request times out after 30 seconds. Network failures and non-JSON responses are reported
+with the URL's host and the HTTP status, and never with the path, the query or a request body; a
+network failure adds its cause code (for example `ENOTFOUND`) or says that it timed out. The token lasts about an hour; there is no refresh.
 
 ## Writing the config
 
@@ -134,8 +138,9 @@ For each feed:
   would make `dotnet nuget` write the token into it. A `--nuget-config` file is named with
   `--configfile`, so it needs no such directory.
 - Child processes are started with an argument array and no shell. On Windows, npm is run as
-  `<node> <node dir>/node_modules/npm/bin/npm-cli.js`, because `npm.cmd` cannot be started
-  without a shell.
+  `<node> <npm-cli.js>`, because `npm.cmd` cannot be started without a shell. `<npm-cli.js>` is
+  `npm_execpath` when that names `npm-cli.js`, the `npm-cli.js` next to it when it names
+  `npx-cli.js`, and otherwise `<node dir>/node_modules/npm/bin/npm-cli.js`.
 - The token is passed to these tools as an argument, so it is visible in the process list for the
   moment they run. That is the same as the tools' own documented usage.
 - The writers take a token and do not care where it came from, so a PAT works too.

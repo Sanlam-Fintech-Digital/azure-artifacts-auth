@@ -198,12 +198,20 @@ test('the config is owner-only even when a later feed fails',
   { skip: process.platform === 'win32' }, async () => {
     await fs.mkdir(path.dirname(configFile), { recursive: true });
     await fs.writeFile(configFile, '<configuration>\n</configuration>\n');
-    await fs.chmod(configFile, 0o644);
-    const { runTool } = fake([
+    const results = [
       { code: 0, stdout: '', stderr: '' },
       { code: 1, stdout: 'no', stderr: '' },
       { code: 1, stdout: 'no', stderr: '' },
-    ]);
+    ];
+    let call = 0;
+    // Like dotnet rewriting the file with default modes: the successful first add leaves it 0644,
+    // after the chmod before the loop, so only the chmod in `finally` can make it 0600 again.
+    const runTool = async () => {
+      const result = results[call];
+      call += 1;
+      if (call === 1) await fs.chmod(configFile, 0o644);
+      return result;
+    };
     await assert.rejects(configureNuget({
       configFile,
       feeds: [{ name: 'one', url: URL1 }, { name: 'two', url: URL2 }],

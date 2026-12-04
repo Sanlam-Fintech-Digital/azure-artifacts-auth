@@ -39,17 +39,20 @@ function tempNpmrc() {
   return { dir, npmrc: path.join(dir, '.npmrc') };
 }
 
-test('npm login masks the token first, configures the feed and keeps the token out of output', async () => {
+test('npm login masks the token and its base64 first, configures the feed and keeps the token out of output', async () => {
   const s = setup();
   const { dir, npmrc } = tempNpmrc();
   try {
     assert.equal(await main(['login', ...ids, '--npm-feed', FEED, '--npmrc', npmrc], s.io), 0);
+    const base64 = Buffer.from(TOKEN, 'utf8').toString('base64');
     const lines = s.out.join('').split('\n');
     assert.equal(lines[0], `::add-mask::${TOKEN}`);
-    assert.equal(lines[1], `Configured npm feed ${FEED}`);
+    assert.equal(lines[1], `::add-mask::${base64}`);
+    assert.equal(lines[2], `Configured npm feed ${FEED}`);
     assert.match(fs.readFileSync(npmrc, 'utf8'), /_password=/);
-    const rest = [...s.out.slice(1), ...s.err].join('');
+    const rest = [...lines.slice(2), ...s.err].join('\n');
     assert.ok(!rest.includes(TOKEN));
+    assert.ok(!rest.includes(base64));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

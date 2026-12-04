@@ -12,8 +12,20 @@ export function hostOf(url) {
   }
 }
 
+const TIMEOUT_MS = 30_000;
+
+/** Why a fetch failed, in a form safe to print: a timeout, or a cause code such as ENOTFOUND. */
+function reason(error) {
+  if (error?.name === 'TimeoutError' || error?.cause?.name === 'TimeoutError') {
+    return `timed out after ${TIMEOUT_MS / 1000}s`;
+  }
+  const code = error?.cause?.code;
+  return typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? code : undefined;
+}
+
 /**
- * Call fetch and turn a network failure into an AuthError that names only the host.
+ * Call fetch with a 30-second timeout and turn a network failure into an AuthError that names
+ * only the host and why, never the path or query.
  * @param {typeof globalThis.fetch} fetch
  * @param {string | URL} url
  * @param {RequestInit} init
@@ -21,9 +33,10 @@ export function hostOf(url) {
  */
 export async function send(fetch, url, init, what) {
   try {
-    return await fetch(url, init);
-  } catch {
-    throw new AuthError(`${what} could not reach ${hostOf(url)}.`);
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch (error) {
+    const why = reason(error);
+    throw new AuthError(`${what} could not reach ${hostOf(url)}${why ? ` (${why})` : ''}.`);
   }
 }
 
