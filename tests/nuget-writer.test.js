@@ -113,3 +113,29 @@ test('an invalid feed is rejected before any command runs', async () => {
   assert.equal(calls.length, 0);
   await assert.rejects(fs.access(configFile));
 });
+
+test('add carries the credential flags and the config file', async () => {
+  const { calls, runTool } = fake([]);
+  await configureNuget({ configFile, feeds: [{ name: 'contoso', url: URL1 }], token: TOKEN, runTool });
+  const args = calls[0].args;
+  const after = (flag) => args[args.indexOf(flag) + 1];
+  assert.equal(after('--username'), 'azure-artifacts-auth');
+  assert.equal(after('--password'), TOKEN);
+  assert.ok(args.includes('--store-password-in-clear-text'));
+  assert.equal(after('--configfile'), configFile);
+});
+
+const posix = { skip: !hasDotnet || process.platform === 'win32' };
+
+test('a new config file is owner-only', posix, async () => {
+  await configureNuget({ configFile, feeds: [{ name: 'contoso', url: URL1 }], token: TOKEN });
+  assert.equal((await fs.stat(configFile)).mode & 0o777, 0o600);
+});
+
+test('an existing 0644 config file ends owner-only', posix, async () => {
+  await fs.mkdir(path.dirname(configFile), { recursive: true });
+  await fs.writeFile(configFile, '<?xml version="1.0" encoding="utf-8"?>\n<configuration>\n</configuration>\n');
+  await fs.chmod(configFile, 0o644);
+  await configureNuget({ configFile, feeds: [{ name: 'contoso', url: URL1 }], token: TOKEN });
+  assert.equal((await fs.stat(configFile)).mode & 0o777, 0o600);
+});

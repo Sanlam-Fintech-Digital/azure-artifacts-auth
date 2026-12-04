@@ -14,6 +14,8 @@ function output(result, secrets) {
 
 /**
  * Write feed credentials into a NuGet config through `dotnet nuget`.
+ * A given `configFile` is kept owner-only (0600, directory 0700 when created). Without one,
+ * dotnet owns the user-level config and its permissions are left alone.
  * @param {{ configFile?: string, feeds: { name: string, url: string }[], token: string, runTool?: Function }} options
  * @returns {Promise<void>}
  */
@@ -30,8 +32,8 @@ export async function configureNuget({ configFile, feeds, token, runTool = defau
       await fs.access(configFile);
     } catch (err) {
       if (err.code !== 'ENOENT') throw err;
-      await fs.mkdir(path.dirname(configFile), { recursive: true });
-      await fs.writeFile(configFile, EMPTY_CONFIG, 'utf8');
+      await fs.mkdir(path.dirname(configFile), { recursive: true, mode: 0o700 });
+      await fs.writeFile(configFile, EMPTY_CONFIG, { encoding: 'utf8', mode: 0o600 });
     }
   }
   const secrets = [token];
@@ -50,4 +52,6 @@ export async function configureNuget({ configFile, feeds, token, runTool = defau
       + `dotnet nuget update source failed: ${output(update, secrets)}`,
     );
   }
+  // The file holds the token in clear text, and dotnet may have rewritten it with default modes.
+  if (configFile && process.platform !== 'win32') await fs.chmod(configFile, 0o600);
 }
