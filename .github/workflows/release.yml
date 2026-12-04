@@ -1,0 +1,164 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      distTag: ${{ steps.plan.outputs.distTag }}
+      shouldPublish: ${{ steps.plan.outputs.shouldPublish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - run: npm test
+      # Writes version, tag, distTag, channel and shouldPublish to $GITHUB_OUTPUT.
+      - id: plan
+        run: npx -y --@sanlam-fintech-digital:registry=https://registry.npmjs.org/ @sanlam-fintech-digital/branch-semver@0.1.2 plan
+
+  # Signs in to Azure Artifacts with the build being released, so every release proves the OIDC
+  # exchange and the npm writer against a real feed. The environment scopes the OIDC subject to
+  # repo:<owner>/<repo>:environment:publish.
+  publish:
+    needs: plan
+    if: needs.plan.outputs.shouldPublish == 'true'
+    runs-on: ubuntu-latest
+    environment: publish
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - name: Apply the version
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version --ignore-scripts
+      - name: Pack
+        id: pack
+        run: |
+          set -euo pipefail
+          filename="$(npm pack --pack-destination "$RUNNER_TEMP" --json --ignore-scripts \
+            | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8"))[0].filename')"
+          echo "tarball=$RUNNER_TEMP/$filename" >> "$GITHUB_OUTPUT"
+      # Before the tag, so a failed sign-in or a missing variable pushes nothing.
+      - name: Sign in to Azure Artifacts with this build
+        env:
+          AZURE_ARTIFACTS_PUBLISH_CLIENT_ID: ${{ vars.AZURE_ARTIFACTS_PUBLISH_CLIENT_ID }}
+          AZURE_ARTIFACTS_READ_TENANT_ID: ${{ vars.AZURE_ARTIFACTS_READ_TENANT_ID }}
+          AZURE_ARTIFACTS_NPM_FEED_URL: ${{ vars.AZURE_ARTIFACTS_NPM_FEED_URL }}
+        run: |
+          set -euo pipefail
+          for name in AZURE_ARTIFACTS_PUBLISH_CLIENT_ID AZURE_ARTIFACTS_READ_TENANT_ID AZURE_ARTIFACTS_NPM_FEED_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Set the repository variable $name."
+              exit 1
+            fi
+          done
+          node bin/azure-artifacts-auth.js login \
+            --client-id "$AZURE_ARTIFACTS_PUBLISH_CLIENT_ID" \
+            --tenant-id "$AZURE_ARTIFACTS_READ_TENANT_ID" \
+            --npm-feed "$AZURE_ARTIFACTS_NPM_FEED_URL" \
+            --npmrc "$RUNNER_TEMP/azure.npmrc"
+      # Plain git, so the privileged job runs no package it has not built itself.
+      # The tag marks the commit on the branch that was released, where package.json says 0.0.0;
+      # the version lives in the published tarball. It must stay on the branch's own history,
+      # because branch-semver finds earlier releases with `git tag --merged HEAD`: a tag on a
+      # separate version-bump commit would be invisible to the next plan.
+      - name: Tag
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          : "${TAG:?The plan job gave no tag.}"
+          # A re-run of this job finds its own tag already on this commit; leave it there.
+          if [ "$(git rev-parse -q --verify "refs/tags/$TAG^{commit}" || true)" = "$(git rev-parse HEAD)" ]; then
+            echo "$TAG already points at this commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG"
+          git push origin "refs/tags/$TAG"
+      - name: Publish to Azure Artifacts
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          AZURE_ARTIFACTS_NPM_FEED_URL: ${{ vars.AZURE_ARTIFACTS_NPM_FEED_URL }}
+          DIST_TAG: ${{ needs.plan.outputs.distTag }}
+        run: |
+          NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/azure.npmrc" \
+            bash .github/scripts/publish-tarball.sh "$TARBALL" "$AZURE_ARTIFACTS_NPM_FEED_URL" "$DIST_TAG"
+      - name: Publish to GitHub Packages
+        env:
+          # npm expands ${NODE_AUTH_TOKEN} in the config itself; the file never holds the token.
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          DIST_TAG: ${{ needs.plan.outputs.distTag }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > "$RUNNER_TEMP/github.npmrc"
+          NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/github.npmrc" \
+            bash .github/scripts/publish-tarball.sh "$TARBALL" https://npm.pkg.github.com "$DIST_TAG"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tarball
+          path: ${{ steps.pack.outputs.tarball }}
+          if-no-files-found: error
+      - name: Remove the npm configs
+        if: always()
+        run: rm -f "$RUNNER_TEMP/azure.npmrc" "$RUNNER_TEMP/github.npmrc"
+
+  # Stable versions only, with trusted publishing (no npm token). Stays off until the repository
+  # variable NPMJS_PUBLISH_ENABLED is true.
+  npmjs:
+    needs: [plan, publish]
+    if: needs.plan.outputs.distTag == 'latest' && vars.NPMJS_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: npmjs
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: tarball
+          path: ${{ runner.temp }}/tarball
+      - name: Publish to npmjs
+        env:
+          # npm can only attach provenance for a public repository.
+          NPM_CONFIG_PROVENANCE: ${{ github.event.repository.visibility == 'public' }}
+        run: |
+          set -euo pipefail
+          tarballs=("$RUNNER_TEMP"/tarball/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ] || [ ! -f "${tarballs[0]}" ]; then
+            echo "::error::Expected exactly one tarball in $RUNNER_TEMP/tarball."
+            exit 1
+          fi
+          npm publish "${tarballs[0]}" --access public --tag latest --registry https://registry.npmjs.org/

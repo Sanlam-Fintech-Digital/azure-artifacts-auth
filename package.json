@@ -1,0 +1,28 @@
+{
+  "name": "@sanlam-fintech-digital/azure-artifacts-auth",
+  "version": "0.0.0",
+  "description": "Sign a GitHub Actions job in to Azure Artifacts over OIDC and configure npm and NuGet, with one npx command. No dependencies.",
+  "type": "module",
+  "bin": {
+    "azure-artifacts-auth": "bin/azure-artifacts-auth.js"
+  },
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sanlam-Fintech-Digital/azure-artifacts-auth"
+  }
+}
