@@ -101,9 +101,9 @@ Neither writer edits a file's contents itself. Each hands the edit to the tool t
 
 For each feed, with `<nerf>` the URL without its scheme (`//pkgs.dev.azure.com/<org>/.../registry/`):
 
-- `npm config set --userconfig <npmrc>` with, for `basic`, `<nerf>:username=azure-artifacts-auth`
+- `npm config set --location=user --userconfig <npmrc>` with, for `basic`, `<nerf>:username=azure-artifacts-auth`
   and `<nerf>:_password=<base64 of the token>`; for `bearer`, `<nerf>:_authToken=<token>`.
-- `npm config delete --userconfig <npmrc>` of the other mode's keys, of `<nerf>:always-auth`, of
+- `npm config delete --location=user --userconfig <npmrc>` of the other mode's keys, of `<nerf>:always-auth`, of
   `<nerf>:email`, and of `//<host>/:always-auth`. Deleting a key that is not there succeeds.
 - **`always-auth` is never written.** It is deprecated, and npm 11 already warns that it will stop
   working. A top-level `always-auth` line is the user's own setting and is left alone, with a
@@ -127,6 +127,12 @@ For each feed:
 
 ### Both
 
+- `npm` and `dotnet` run from a fresh empty temporary directory, removed afterwards. Both read
+  config from their working directory upwards, and the job's working directory is usually the
+  checkout: a project `.npmrc` with `location=project` would send the npm write there, and a
+  `nuget.config` in the checkout that has credentials for the same source name, or a `<clear/>`,
+  would make `dotnet nuget` write the token into it. A `--nuget-config` file is named with
+  `--configfile`, so it needs no such directory.
 - Child processes are started with an argument array and no shell. On Windows, npm is run as
   `<node> <node dir>/node_modules/npm/bin/npm-cli.js`, because `npm.cmd` cannot be started
   without a shell.

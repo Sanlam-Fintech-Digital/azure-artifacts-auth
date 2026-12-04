@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configureNpm, setNpmScopeRegistry } from '../src/npm-writer.js';
+import { runTool } from '../src/run.js';
 
 const FEED = 'https://pkgs.dev.azure.com/contoso/_packaging/feed/npm/registry/';
 const FEED2 = 'https://pkgs.dev.azure.com/contoso/_packaging/other/npm/registry/';
@@ -116,3 +117,47 @@ test('setNpmScopeRegistry writes the scoped registry with a trailing slash', asy
   });
   assert.equal(await value('@contoso:registry'), FEED);
 });
+
+function fake() {
+  const calls = [];
+  const runTool = async (command, args, options = {}) => {
+    const entries = options.cwd ? await fs.readdir(options.cwd) : undefined;
+    calls.push({ command, args, options, entries });
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  return { calls, runTool };
+}
+
+test('every npm call writes to the user config and runs in a fresh empty temp directory', async () => {
+  const { calls, runTool: fakeRun } = fake();
+  await configureNpm({ npmrc, feeds: [FEED, FEED2], token: TOKEN, runTool: fakeRun });
+  await setNpmScopeRegistry({ npmrc, scope: 'contoso', url: FEED, runTool: fakeRun });
+  assert.equal(calls.length, 5);
+  for (const c of calls) {
+    assert.ok(c.args.includes('--location=user'), c.args.join(' '));
+    assert.equal(typeof c.options.cwd, 'string');
+    assert.notEqual(path.resolve(c.options.cwd), process.cwd());
+    assert.equal(path.dirname(c.options.cwd), os.tmpdir());
+    assert.match(path.basename(c.options.cwd), /^azure-artifacts-auth-/);
+    assert.deepEqual(c.entries, []);
+    await assert.rejects(fs.access(c.options.cwd));
+  }
+});
+
+test('npm_config_location=project and a project .npmrc do not move the credential into the project',
+  async () => {
+    const project = path.join(dir, 'project');
+    await fs.mkdir(project);
+    await fs.writeFile(path.join(project, 'package.json'), '{"name":"placeholder"}\n');
+    await fs.writeFile(path.join(project, '.npmrc'), 'location=project\n');
+    // Stands in for a job whose working directory is the checkout: a call without a cwd runs there.
+    const inProject = (command, args, options = {}) => runTool(command, args, {
+      ...options,
+      cwd: options.cwd ?? project,
+      env: { ...process.env, npm_config_location: 'project' },
+    });
+    await configureNpm({ npmrc, feeds: [FEED], token: TOKEN, runTool: inProject });
+    assert.equal(await value(`${NERF}:username`), 'azure-artifacts-auth');
+    assert.equal(await value(`${NERF}:_password`), Buffer.from(TOKEN).toString('base64'));
+    assert.equal(await fs.readFile(path.join(project, '.npmrc'), 'utf8'), 'location=project\n');
+  });

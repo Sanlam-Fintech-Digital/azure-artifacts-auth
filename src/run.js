@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
 /**
@@ -52,4 +54,21 @@ export function npmInvocation(platform = process.platform, execPath = process.ex
     };
   }
   return { command: 'npm', prefixArgs: [] };
+}
+
+/**
+ * Run `fn` with a fresh empty temporary directory, removed afterwards whatever happens. Tools
+ * that read config from their working directory upwards (npm, dotnet) run there, so no config in
+ * the caller's working directory, usually the checkout, can change where they write.
+ * @template T
+ * @param {(dir: string) => Promise<T>} fn
+ * @returns {Promise<T>}
+ */
+export async function withEmptyDirectory(fn) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'azure-artifacts-auth-'));
+  try {
+    return await fn(dir);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
 }

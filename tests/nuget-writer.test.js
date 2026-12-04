@@ -60,8 +60,9 @@ test('two feeds give two sources', { skip: !hasDotnet }, async () => {
 
 function fake(results) {
   const calls = [];
-  const runTool = async (command, args) => {
-    calls.push({ command, args });
+  const runTool = async (command, args, options = {}) => {
+    const entries = options.cwd ? await fs.readdir(options.cwd) : undefined;
+    calls.push({ command, args, options, entries });
     return results[calls.length - 1] ?? { code: 0, stdout: '', stderr: '' };
   };
   return { calls, runTool };
@@ -92,12 +93,65 @@ test('both fail: rejects with redacted output from both streams', async () => {
   );
 });
 
-test('without configFile no call includes --configfile', async () => {
-  const { calls, runTool } = fake([{ code: 1, stdout: '', stderr: '' }, { code: 0, stdout: '', stderr: '' }]);
-  await configureNuget({ feeds: [{ name: 'contoso', url: URL1 }], token: TOKEN, runTool });
-  assert.equal(calls.length, 2);
-  for (const c of calls) assert.ok(!c.args.includes('--configfile'));
+test('without configFile every call runs in the same fresh empty temp directory, removed afterwards',
+  async () => {
+    const { calls, runTool } = fake([{ code: 1, stdout: '', stderr: '' }, { code: 0, stdout: '', stderr: '' }]);
+    await configureNuget({ feeds: [{ name: 'contoso', url: URL1 }], token: TOKEN, runTool });
+    assert.equal(calls.length, 2);
+    const cwd = calls[0].options.cwd;
+    assert.equal(typeof cwd, 'string');
+    assert.notEqual(path.resolve(cwd), process.cwd());
+    assert.equal(path.dirname(cwd), os.tmpdir());
+    assert.match(path.basename(cwd), /^azure-artifacts-auth-/);
+    for (const c of calls) {
+      assert.ok(!c.args.includes('--configfile'));
+      assert.equal(c.options.cwd, cwd);
+      assert.deepEqual(c.entries, []);
+    }
+    await assert.rejects(fs.access(cwd));
+  });
+
+test('without configFile the temp directory is removed even when dotnet fails', async () => {
+  const { calls, runTool } = fake([{ code: 1, stdout: 'no', stderr: '' }, { code: 1, stdout: 'no', stderr: '' }]);
+  await assert.rejects(configureNuget({ feeds: [{ name: 'contoso', url: URL1 }], token: TOKEN, runTool }));
+  assert.equal(typeof calls[0].options.cwd, 'string');
+  await assert.rejects(fs.access(calls[0].options.cwd));
 });
+
+const WORKSPACE_CONFIG = `<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSourceCredentials>
+    <contoso>
+      <add key="Username" value="placeholder" />
+      <add key="ClearTextPassword" value="placeholder-password" />
+    </contoso>
+  </packageSourceCredentials>
+</configuration>
+`;
+
+test('without configFile a workspace nuget.config is left alone and the user-level config gets the source',
+  { skip: !hasDotnet }, async () => {
+    const home = path.join(dir, 'home');
+    const workspace = path.join(dir, 'workspace');
+    await fs.mkdir(home);
+    await fs.mkdir(workspace);
+    await fs.writeFile(path.join(workspace, 'nuget.config'), WORKSPACE_CONFIG);
+    const userEnv = { HOME: home, DOTNET_CLI_HOME: home, APPDATA: home, DOTNET_NOLOGO: '1' };
+    // Stands in for a job whose working directory is the checkout: a call without a cwd runs there.
+    const inWorkspace = (command, args, options = {}) => runTool(command, args, {
+      ...options,
+      cwd: options.cwd ?? workspace,
+      env: { ...process.env, ...userEnv },
+    });
+    await configureNuget({ feeds: [{ name: 'contoso', url: URL1 }], token: TOKEN, runTool: inWorkspace });
+    assert.equal(await fs.readFile(path.join(workspace, 'nuget.config'), 'utf8'), WORKSPACE_CONFIG);
+    const user = process.platform === 'win32'
+      ? path.join(home, 'NuGet', 'NuGet.Config')
+      : path.join(home, '.nuget', 'NuGet', 'NuGet.Config');
+    const text = await fs.readFile(user, 'utf8');
+    assert.ok(text.includes(`<add key="contoso" value="${URL1}" />`));
+    assert.ok(text.includes(TOKEN));
+  });
 
 test('an invalid feed is rejected before any command runs', async () => {
   const { calls, runTool } = fake([]);

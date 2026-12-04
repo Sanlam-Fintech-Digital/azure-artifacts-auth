@@ -113,11 +113,18 @@ token. Compare `sub` with the federated credential's subject.
   those tools' own documented usage.
 - **NuGet stores it in clear text.** `dotnet nuget` is run with `--store-password-in-clear-text`,
   because encrypted passwords only work on Windows. By default the token goes into the user-level
-  NuGet config, outside the workspace. On Linux and macOS a config given with `--nuget-config` is
-  kept owner-only (mode 0600, and 0700 for a directory the command creates); keep it outside the
-  workspace too.
+  NuGet config, outside the workspace: `dotnet` is run from an empty temporary directory, so a
+  `nuget.config` in the checkout cannot pull the token into itself. On Linux and macOS a config
+  given with `--nuget-config` is kept owner-only (mode 0600, and 0700 for a directory the command
+  creates); keep it outside the workspace too.
+- **Credentials in a repository's own `nuget.config`.** At restore, NuGet reads the config files
+  closest to the project first, so credentials for the same source name in a repository's
+  `nuget.config` take precedence over the ones this command writes. Remove them from the
+  repository's file and keep only the source there.
 - **npm config.** With `basic`, the token is stored base64-encoded in `_password`, which is not
-  encryption. Keep the npm config outside the workspace, as the default `~/.npmrc` is.
+  encryption. Keep the npm config outside the workspace, as the default `~/.npmrc` is. `npm` is
+  run with `--location=user` from an empty temporary directory, so neither a project `.npmrc` nor
+  `npm_config_location=project` can send the token into the checkout.
 - **No shell.** `npm` and `dotnet` are started with an argument array and no shell.
 - The token lasts about an hour and is not refreshed.
 

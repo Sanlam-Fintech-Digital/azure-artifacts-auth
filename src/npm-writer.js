@@ -1,15 +1,17 @@
 import fs from 'node:fs/promises';
 import { normaliseNpmFeedUrl, nerfDart, hostNerfDart } from './urls.js';
-import { runTool as defaultRunTool, npmInvocation } from './run.js';
+import { runTool as defaultRunTool, npmInvocation, withEmptyDirectory } from './run.js';
 import { redact } from './redact.js';
 
 const USERNAME = 'azure-artifacts-auth';
 
-async function runNpm(runTool, subcommand, npmrc, items, secrets) {
+// `--location=user` and an empty working directory, so neither a project .npmrc nor
+// npm_config_location=project can send the write into the checkout instead of `npmrc`.
+async function runNpm(runTool, cwd, subcommand, npmrc, items, secrets) {
   const { command, prefixArgs } = npmInvocation();
   const result = await runTool(command, [
-    ...prefixArgs, 'config', subcommand, '--userconfig', npmrc, ...items,
-  ]);
+    ...prefixArgs, 'config', subcommand, '--location=user', '--userconfig', npmrc, ...items,
+  ], { cwd });
   if (result.code !== 0) {
     const detail = redact(result.stderr.trim(), secrets);
     throw new Error(`npm config ${subcommand} failed: ${detail}`);
@@ -40,19 +42,21 @@ export async function configureNpm({ npmrc, feeds, token, auth = 'basic', runToo
   }
   const secrets = [token];
   const password = Buffer.from(token, 'utf8').toString('base64');
-  for (const feed of feeds) {
-    const url = normaliseNpmFeedUrl(feed);
-    const nerf = nerfDart(url);
-    const pairs = auth === 'bearer'
-      ? [`${nerf}:_authToken=${token}`]
-      : [`${nerf}:username=${USERNAME}`, `${nerf}:_password=${password}`];
-    const stale = auth === 'bearer'
-      ? [`${nerf}:username`, `${nerf}:_password`]
-      : [`${nerf}:_authToken`];
-    stale.push(`${nerf}:always-auth`, `${nerf}:email`, `${hostNerfDart(url)}:always-auth`);
-    await runNpm(runTool, 'set', npmrc, pairs, secrets);
-    await runNpm(runTool, 'delete', npmrc, stale, secrets);
-  }
+  await withEmptyDirectory(async (cwd) => {
+    for (const feed of feeds) {
+      const url = normaliseNpmFeedUrl(feed);
+      const nerf = nerfDart(url);
+      const pairs = auth === 'bearer'
+        ? [`${nerf}:_authToken=${token}`]
+        : [`${nerf}:username=${USERNAME}`, `${nerf}:_password=${password}`];
+      const stale = auth === 'bearer'
+        ? [`${nerf}:username`, `${nerf}:_password`]
+        : [`${nerf}:_authToken`];
+      stale.push(`${nerf}:always-auth`, `${nerf}:email`, `${hostNerfDart(url)}:always-auth`);
+      await runNpm(runTool, cwd, 'set', npmrc, pairs, secrets);
+      await runNpm(runTool, cwd, 'delete', npmrc, stale, secrets);
+    }
+  });
   return { warnings };
 }
 
@@ -63,5 +67,6 @@ export async function configureNpm({ npmrc, feeds, token, auth = 'basic', runToo
  */
 export async function setNpmScopeRegistry({ npmrc, scope, url, runTool = defaultRunTool }) {
   const name = scope.startsWith('@') ? scope : `@${scope}`;
-  await runNpm(runTool, 'set', npmrc, [`${name}:registry=${normaliseNpmFeedUrl(url)}`], []);
+  const item = `${name}:registry=${normaliseNpmFeedUrl(url)}`;
+  await withEmptyDirectory((cwd) => runNpm(runTool, cwd, 'set', npmrc, [item], []));
 }
