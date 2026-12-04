@@ -85,6 +85,10 @@ jobs:
             --npm-feed "$AZURE_ARTIFACTS_NPM_FEED_URL" \
             --npmrc "$RUNNER_TEMP/azure.npmrc"
       # Plain git, so the privileged job runs no package it has not built itself.
+      # The tag marks the commit on the branch that was released, where package.json says 0.0.0;
+      # the version lives in the published tarball. It must stay on the branch's own history,
+      # because branch-semver finds earlier releases with `git tag --merged HEAD`: a tag on a
+      # separate version-bump commit would be invisible to the next plan.
       - name: Tag
         env:
           TAG: ${{ needs.plan.outputs.tag }}
