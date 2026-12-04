@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: read
     outputs:
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
@@ -31,9 +32,19 @@ jobs:
         with:
           node-version: 24
       - run: npm test
+      # branch-semver is read from GitHub Packages with this job's own token. The config is used
+      # only by this step; npm expands ${NODE_AUTH_TOKEN} itself, so the file never holds the token.
+      - name: Configure read access to GitHub Packages
+        run: |
+          printf '%s\n' '@sanlam-fintech-digital:registry=https://npm.pkg.github.com' \
+            '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > "$RUNNER_TEMP/plan.npmrc"
       # Writes version, tag, distTag, channel and shouldPublish to $GITHUB_OUTPUT.
       - id: plan
-        run: npx -y --@sanlam-fintech-digital:registry=https://registry.npmjs.org/ @sanlam-fintech-digital/branch-semver@0.1.2 plan
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/plan.npmrc
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
+        run: npx -y @sanlam-fintech-digital/branch-semver@0.1.2 plan
 
   # Signs in to Azure Artifacts with the build being released, so every release proves the OIDC
   # exchange and the npm writer against a real feed. The environment scopes the OIDC subject to
