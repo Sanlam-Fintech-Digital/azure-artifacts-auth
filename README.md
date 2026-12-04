@@ -87,8 +87,9 @@ Requirements: Node 22 or later, and `dotnet` only when a NuGet feed is given.
 Do this once for each identity, for example one that reads the feeds and one that publishes.
 
 1. Create an app registration in Microsoft Entra ID. Its application (client) id and the
-   directory (tenant) id are the `--client-id` and `--tenant-id` values. Keep them in repository
-   or organisation variables, not in the workflow file.
+   directory (tenant) id are the `--client-id` and `--tenant-id` values. Keep them out of the workflow
+   file. In a public repository, keep them and the feed URLs in secrets rather than variables:
+   GitHub prints variables in the job log, which is public, and masks only secrets.
 2. Under **Certificates & secrets > Federated credentials**, add a credential for GitHub Actions:
    - Issuer: `https://token.actions.githubusercontent.com`
    - Audience: `api://AzureADTokenExchange`

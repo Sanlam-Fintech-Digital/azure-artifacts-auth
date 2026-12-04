@@ -162,14 +162,14 @@ For each feed:
   deliberate decision, taken when the package is approved to be public.
 - **CI** on every pull request and on `main`: the tests on Linux and Windows, Node 22 and 24, and
   `npm pack --dry-run` to show what would be published.
-- **Feed check** in CI, when the repository has the variables for it: signs in with a read
+- **Feed check** in CI, when the repository has the secrets for it: signs in with a read
   identity, then reads a named package from a real npm feed and restores a named package from a
-  real NuGet feed. It is skipped, not failed, when the variables are not set.
+  real NuGet feed. It is skipped, not failed, when the secrets are not set.
 - **Release** from `main`, in a GitHub environment `publish`, signs in to Azure Artifacts with the
   build being released (no `azure/login`, no `az`) using a publish identity, then tags the commit
   with plain `git tag` and pushes the tag, then publishes one tarball to the Azure Artifacts feed
   and to GitHub Packages. The sign-in comes before the tag, so a failed sign-in or a missing
-  variable pushes nothing, and the privileged job runs no `npx`: `branch-semver` only plans the
+  secret pushes nothing, and the privileged job runs no `npx`: `branch-semver` only plans the
   version, in a job with read-only permissions. Each publish first checks whether the
   version is already there and, if so, only moves the dist-tag, so a re-run converges. The
   temporary npm configs are deleted whether the job passed or failed. Every release therefore
@@ -182,18 +182,22 @@ For each feed:
 - The workflows use only actions published by GitHub (`actions/*`), pinned to commit SHAs, so they
   keep working once the repository is public.
 
-Variables the workflows read (all `vars.*`, none in the files):
+What the workflows read, none of it in the files. Feed details are secrets, not variables,
+because Actions logs are public with the repository and GitHub masks only secrets in them. Before
+any tool runs, `.github/scripts/mask-feed-details.sh` also masks the parts of those values that
+tools print on their own: the organisation, project and feed names in other URLs, NuGet source
+names, and package ids in lower case.
 
-| Variable | Used by |
-|---|---|
-| `AZURE_ARTIFACTS_READ_CLIENT_ID` | feed check |
-| `AZURE_ARTIFACTS_READ_TENANT_ID` | feed check and release: the tenant of both the read and the publish identity |
-| `AZURE_ARTIFACTS_PUBLISH_CLIENT_ID` | release |
-| `AZURE_ARTIFACTS_NPM_FEED_URL` | feed check (npm) and release |
-| `FEED_CHECK_NPM_PACKAGE` | feed check: a package that exists on the npm feed |
-| `FEED_CHECK_NUGET_FEEDS` | feed check: `<name>=<url>` lines |
-| `FEED_CHECK_NUGET_PACKAGE` | feed check: a package that exists on those NuGet feeds |
-| `NPMJS_PUBLISH_ENABLED` | npmjs job |
+| Name | Kind | Used by |
+|---|---|---|
+| `AZURE_ARTIFACTS_READ_CLIENT_ID` | repository secret | feed check |
+| `AZURE_ARTIFACTS_READ_TENANT_ID` | repository secret | feed check and release: the tenant of both the read and the publish identity |
+| `AZURE_ARTIFACTS_PUBLISH_CLIENT_ID` | secret of the `publish` environment | release |
+| `AZURE_ARTIFACTS_NPM_FEED_URL` | repository secret | feed check (npm) and release |
+| `FEED_CHECK_NPM_PACKAGE` | repository secret | feed check: a package that exists on the npm feed |
+| `FEED_CHECK_NUGET_FEEDS` | repository secret | feed check: `<name>=<url>` lines |
+| `FEED_CHECK_NUGET_PACKAGE` | repository secret | feed check: a package that exists on those NuGet feeds |
+| `NPMJS_PUBLISH_ENABLED` | repository variable | npmjs job |
 
 Set up by hand, once, outside the repository:
 
@@ -203,6 +207,8 @@ Set up by hand, once, outside the repository:
   `release/*` protected, because the subject `…:environment:publish` does not restrict the
   branch: any branch that may deploy to the environment gets the publish identity;
 - reviewers on the `npmjs` environment;
+- just before the repository is made public, deleting the logs of every earlier run, since a
+  run from before the feed details were secrets printed them;
 - the npmjs trusted publisher and "disallow tokens" setting when the package is first published
   there.
 
