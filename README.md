@@ -28,8 +28,9 @@ jobs:
           node-version: 24
       - name: Sign in to Azure Artifacts
         env:
-          CLIENT_ID: ${{ vars.AZURE_ARTIFACTS_CLIENT_ID }}
-          TENANT_ID: ${{ vars.AZURE_ARTIFACTS_TENANT_ID }}
+          # Secrets, so GitHub masks them in the log (see "Setting up the Entra app").
+          CLIENT_ID: ${{ secrets.AZURE_ARTIFACTS_CLIENT_ID }}
+          TENANT_ID: ${{ secrets.AZURE_ARTIFACTS_TENANT_ID }}
         run: |
           npx -y @sanlam-fintech-digital/azure-artifacts-auth@<exact-version> login \
             --client-id "$CLIENT_ID" --tenant-id "$TENANT_ID" \

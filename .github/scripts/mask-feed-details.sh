@@ -24,10 +24,10 @@ mask_url() {
   local url="$1" rest host segment
   rest="${url#*://}"
   host="${rest%%/*}"
-  case "$host" in
+  case "${host,,}" in
     pkgs.dev.azure.com | dev.azure.com) ;;
-    *.pkgs.visualstudio.com) mask "${host%%.pkgs.visualstudio.com}" ;;
-    *.visualstudio.com) mask "${host%%.visualstudio.com}" ;;
+    *.pkgs.visualstudio.com) mask "${host%%.*}" ;;
+    *.visualstudio.com) mask "${host%%.*}" ;;
     *) mask "$host" ;;
   esac
   if [ "$rest" = "$host" ]; then
@@ -51,11 +51,12 @@ for value in "$@"; do
       continue
     fi
     mask "$line"
-    if [[ "$line" == *=https://* ]]; then
+    # URL schemes and hosts are case-insensitive, and the CLI prints them in lower case.
+    if [[ "${line,,}" == *=https://* ]]; then
       mask "${line%%=*}"
       line="${line#*=}"
     fi
-    if [[ "$line" == https://* ]]; then
+    if [[ "${line,,}" == https://* ]]; then
       mask_url "$line"
     fi
   done <<< "$value"
