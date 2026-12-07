@@ -176,8 +176,8 @@ For each feed:
   version, with the same source, **by design**: npm ignores build metadata when comparing
   versions, so a rebuild needed because something other than the source changed (a secret, a
   variable, the toolchain) must get a new patch number to be publishable. Do not make such a run
-  reuse the existing version. The temporary npm configs are deleted whether the job passed or failed. Every release therefore
-  proves the OIDC exchange and the npm writer against a real feed, with the code being released.
+  reuse the existing version. The temporary npm configs are deleted whether the job passed or
+  failed. Every release therefore proves the OIDC exchange and the npm writer against a real feed, with the code being released.
 - **npmjs**: a later job publishes the same tarball, stable versions only, with trusted publishing
   (no npm token), in a GitHub environment `npmjs` with required reviewers. It only runs when the
   repository variable `NPMJS_PUBLISH_ENABLED` is `true`, which stays unset until the public review
