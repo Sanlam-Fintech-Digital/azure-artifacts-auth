@@ -171,9 +171,15 @@ For each feed:
   and to GitHub Packages. The sign-in comes before the tag, so a failed sign-in or a missing
   secret pushes nothing, and the privileged job runs no `npx`: `branch-semver` only plans the
   version, in a job with read-only permissions. Each publish first checks whether the
-  version is already there and, if so, only moves the dist-tag, so a re-run converges. The
-  temporary npm configs are deleted whether the job passed or failed. Every release therefore
-  proves the OIDC exchange and the npm writer against a real feed, with the code being released.
+  version is already there and, if so, only moves the dist-tag, so re-running the failed publish
+  job, which reuses the plan job's outputs, converges. Re-running all jobs plans again, and so does
+  a new run: on a commit that is already released, either publishes the next patch version, with
+  the same source, **by design**: npm ignores build metadata when comparing versions, so a
+  rebuild needed because something other than the source changed (a secret, a variable, the
+  toolchain) must get a new patch number to be publishable. Do not make such a run reuse the
+  existing version. The temporary npm configs are deleted whether the job passed or failed.
+  Every release therefore proves the OIDC exchange and the npm writer against a real feed, with
+  the code being released.
 - **npmjs**: a later job publishes the same tarball, stable versions only, with trusted publishing
   (no npm token), in a GitHub environment `npmjs` with required reviewers. It only runs when the
   repository variable `NPMJS_PUBLISH_ENABLED` is `true`, which stays unset until the public review
