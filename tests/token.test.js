@@ -16,7 +16,7 @@ function fakeFetch(entraResponse) {
   const calls = [];
   const fetch = async (url, init) => {
     calls.push({ url: String(url), init });
-    if (String(url).startsWith('https://example.invalid')) {
+    if (new URL(url).host === 'example.invalid') {
       return new Response(JSON.stringify({ value: jwt }), { status: 200 });
     }
     return entraResponse();
@@ -47,7 +47,7 @@ test('an Entra rejection ends with the sub, aud and iss of the GitHub token', as
     assert.ok(e.message.endsWith(
       'AADSTS70021: nope The GitHub token had sub=repo:contoso/app:ref:refs/heads/main, aud=api://AzureADTokenExchange, iss=https://token.example.invalid.',
     ));
-    assert.doesNotMatch(e.message, new RegExp(jwt.replace(/\./g, '\\.')));
+    assert.ok(!e.message.includes(jwt), e.message);
     return true;
   });
 });
