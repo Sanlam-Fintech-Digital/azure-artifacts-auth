@@ -1,7 +1,7 @@
-export const MINIMUM_NODE_MAJOR = 22;
+export const MINIMUM_NODE_MAJOR = 24;
 
 /**
- * @param {string} version A Node version such as `22.0.0`.
+ * @param {string} version A Node version such as `24.0.0`.
  * @returns {string | null} A message when the version is too old, else null.
  */
 export function nodeVersionProblem(version) {

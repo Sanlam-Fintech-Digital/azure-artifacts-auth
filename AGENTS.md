@@ -29,7 +29,7 @@ These hold for every change, however small. A change that breaks one is rejected
 - **Never print a token.** Mask it on GitHub (`::add-mask::`) before anything else, and redact it
   from every error message, including the output of tools the CLI runs.
 - **No shell.** Child processes are started with an argument array and no shell.
-- **Node 22 or later.** Do not use anything newer without raising `engines.node`.
+- **Node 24 or later.** Do not use anything newer without raising `engines.node`.
 
 ## Working here
 
