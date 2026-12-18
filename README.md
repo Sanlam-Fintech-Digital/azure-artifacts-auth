@@ -51,7 +51,7 @@ npx -y --@sanlam-fintech-digital:registry=https://registry.npmjs.org/ \
   @sanlam-fintech-digital/azure-artifacts-auth@<exact-version> login ...
 ```
 
-Requirements: Node 22 or later, and `dotnet` only when a NuGet feed is given.
+Requirements: Node 24 or later, and `dotnet` only when a NuGet feed is given.
 
 ### `login`
 

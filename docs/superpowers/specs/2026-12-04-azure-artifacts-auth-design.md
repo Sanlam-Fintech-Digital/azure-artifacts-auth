@@ -25,9 +25,10 @@ Artifacts with one pinned `npx` line, before it installs anything else from thos
   published code is exactly the reviewed source.
 - **Fully agnostic.** No organisation-specific names, ids, URLs or defaults anywhere in the repo.
   Every feed comes from the caller. See `AGENTS.md`.
-- **Node 22 or later.** `package.json` declares `"engines": { "node": ">=22" }`. npm only warns
+- **Node 24 or later.** `package.json` declares `"engines": { "node": ">=24" }`. npm only warns
   about that, so the command checks `process.versions.node` before loading anything else and fails
-  with the version it found and the minimum.
+  with the version it found and the minimum. The minimum was 22 until 0.2.0; it was raised because
+  Node 22 leaves LTS on 2027-04-30. It follows the oldest Node still in LTS, not the newest.
 - **No standing credentials**, in the repo or its release.
 - **`dotnet` is only needed when a NuGet feed is given.** `npm` is always present, because `npx`
   needs it.
@@ -160,7 +161,7 @@ For each feed:
   `branch-semver` must be readable from a public repository too, for example by publishing it to
   npmjs. Conventional commits decide the bump. The first release is `0.1.0`; `1.0.0` is a
   deliberate decision, taken when the package is approved to be public.
-- **CI** on every pull request and on `main`: the tests on Linux and Windows, Node 22 and 24, and
+- **CI** on every pull request and on `main`: the tests on Linux and Windows, Node 24 and 26, and
   `npm pack --dry-run` to show what would be published.
 - **Feed check** in CI, when the repository has the secrets for it: signs in with a read
   identity, then reads a named package from a real npm feed and restores a named package from a
